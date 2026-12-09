@@ -1,0 +1,91 @@
+"""Integration test: FastAPI + real PostgreSQL (runs, audit_log, LangGraph checkpoints)
++ real MCP server. LLM is scripted. Skipped automatically if Postgres is unreachable."""
+import json
+import os
+from pathlib import Path
+
+import httpx
+import psycopg
+import pytest
+from langchain_core.messages import AIMessage
+
+os.environ["SIM_STATE_FILE"] = "/tmp/ops_sim_state_api.json"
+os.environ["MCP_SERVER_PATH"] = str(Path(__file__).parent.parent / "mcp_servers" / "ops_tools_server.py")
+
+from app.config import get_settings  # noqa: E402
+from tests.test_flow import PLAN, ScriptedLLM, J  # noqa: E402
+
+DSN = get_settings().database_url
+
+
+def _pg_up() -> bool:
+    try:
+        psycopg.connect(DSN, connect_timeout=2).close()
+        return True
+    except Exception:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _pg_up(), reason="PostgreSQL not reachable")
+
+OP = {"x-api-key": "dev-operator-key", "x-user": "olivia"}
+AP = {"x-api-key": "dev-approver-key", "x-user": "alice"}
+
+
+async def test_api_end_to_end(monkeypatch):
+    Path(os.environ["SIM_STATE_FILE"]).unlink(missing_ok=True)
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("DROP TABLE IF EXISTS audit_log, runs CASCADE")
+
+    import app.main as m
+    replies = [
+        J({"kind": "incident", "focus": "payments"}),
+        AIMessage(content="", tool_calls=[{"name": "get_metrics", "args": {"service": "payments"}, "id": "c1"}]),
+        AIMessage(content="ok"),
+        J({"findings": PLAN["findings"], "actions": PLAN["actions"][:1]}),
+        AIMessage(content="# report\napproved by alice"),
+    ]
+    monkeypatch.setattr(m, "get_llm", lambda: ScriptedLLM(replies))
+
+    async with m.app.router.lifespan_context(m.app):
+        t = httpx.ASGITransport(app=m.app)
+        async with httpx.AsyncClient(transport=t, base_url="http://t") as http:
+            # auth
+            assert (await http.get("/runs")).status_code == 422                       # headers missing
+            assert (await http.get("/runs", headers={"x-api-key": "x", "x-user": "u"})).status_code == 401
+            assert (await http.post("/runs", json={"task": "t"}, headers=AP)).status_code == 403
+
+            r = await http.post("/runs", json={"task": "payments erroring"}, headers=OP)
+            assert r.status_code == 202
+            rid = r.json()["run_id"]
+
+            d = (await http.get(f"/runs/{rid}", headers=OP)).json()
+            assert d["status"] == "awaiting_approval"
+            assert [a["tool"] for a in d["pending_actions"]] == ["restart_service"]
+
+            # role + four-eyes enforcement
+            assert (await http.post(f"/runs/{rid}/decision", json={"approved": ["a1"]}, headers=OP)).status_code == 403
+            same_user = {**AP, "x-user": "olivia"}
+            assert (await http.post(f"/runs/{rid}/decision", json={"approved": ["a1"]}, headers=same_user)).status_code == 403
+
+            ok = await http.post(f"/runs/{rid}/decision", json={"approved": ["a1"], "comment": "go"}, headers=AP)
+            assert ok.status_code == 202
+            again = await http.post(f"/runs/{rid}/decision", json={"approved": ["a1"]}, headers=AP)
+            assert again.status_code == 409                                            # cannot decide twice
+
+            d = (await http.get(f"/runs/{rid}", headers=OP)).json()
+            assert d["status"] == "completed"
+            assert d["actions"][0]["status"] == "executed" and d["actions"][0]["decided_by"] == "alice"
+            assert "report" in d["report"]
+
+            trail = (await http.get(f"/runs/{rid}/audit", headers=OP)).json()
+            assert [e["event"] for e in trail] == ["run_created", "triage", "tool_call", "plan_proposed",
+                                                   "risk_assessed", "human_decision", "action_executed", "final_report"]
+            assert (await http.get("/audit/verify", headers=OP)).json()["valid"] is True
+
+    # DB-level immutability
+    with psycopg.connect(DSN, autocommit=True) as c:
+        with pytest.raises(psycopg.errors.RaiseException):
+            c.execute("UPDATE audit_log SET actor='mallory'")
+        with pytest.raises(psycopg.errors.RaiseException):
+            c.execute("DELETE FROM audit_log")
