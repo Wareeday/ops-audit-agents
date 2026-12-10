@@ -58,4 +58,3 @@ Swagger UI: http://localhost:8080/docs (use headers `x-api-key` and `x-user`).
 - Auth is API-key + `X-User` header for demo purposes: replace with OIDC/JWT.
 - stdio MCP starts a process per tool call; use `python mcp_servers/ops_tools_server.py --http` and `MCP_SERVER_URL`.
 - Add: Langfuse/OpenTelemetry tracing, eval suite (golden incidents), Slack/Teams approval bot, simple web UI.
-# ops-audit-agents
