@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose an improvement to the project.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Search existing issues first. Remove secrets and customer data. For sensitive reports, see [SECURITY.md](https://github.com/Wareeday/ops-audit-agents/blob/main/SECURITY.md)."
+  - type: textarea
+    id: field0
+    attributes:
+      label: "What problem are you trying to solve?"
+    validations:
+      required: true
+  - type: textarea
+    id: field1
+    attributes:
+      label: "Proposed behavior and alternatives"
+    validations:
+      required: true
+  - type: textarea
+    id: field2
+    attributes:
+      label: "How can we verify the result?"
+    validations:
+      required: false

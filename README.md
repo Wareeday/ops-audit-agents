@@ -1,5 +1,9 @@
 # Autonomous Multi-Agent Ops & Audit System
 
+Investigate a simulated incident, review the proposed actions and trace each decision through a verifiable audit log.
+
+[Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Good first issues](https://github.com/Wareeday/ops-audit-agents/labels/good%20first%20issue) · [Security](SECURITY.md) · [Test runs](https://github.com/Wareeday/ops-audit-agents/actions)
+
 LangGraph + MCP + local LLMs (Qwen2.5-14B / Llama-3.1-8B via vLLM or Ollama) + FastAPI +
 PostgreSQL state memory + human-in-the-loop approvals + tamper-evident audit log.
 
@@ -25,14 +29,34 @@ every step ─► audit_log (append-only, SHA-256 hash chain)
 
 ## Quick start
 
-```bash
-# 1) tests need no GPU and no LLM (scripted LLM, real MCP server). Postgres test auto-skips if absent.
-python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-pytest -q
+Use Python 3.12 and Bash. The flow tests run without a GPU or database. **The full test suite drops database tables.** Follow the [disposable database instructions](CONTRIBUTING.md#integration-tests) before running it.
 
-# 2) full stack
-cp .env.example .env
-docker compose --profile vllm up -d        # or --profile ollama
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest -q tests/test_flow.py
+```
+
+### Local demo
+
+Use an isolated machine with Docker Compose and simulated data. Copy the example once and pick one profile. For vLLM use an NVIDIA GPU and set `LLM_BASE_URL=http://vllm:8000/v1` in `.env`.
+
+```bash
+cp -n .env.example .env
+docker compose --profile vllm up -d
+```
+
+For Ollama, set `LLM_BASE_URL=http://ollama:11434/v1` and `LLM_MODEL=qwen2.5:14b` in `.env` before starting the stack.
+
+```bash
+docker compose --profile ollama up -d
+docker compose exec ollama ollama pull qwen2.5:14b
+```
+
+Wait for the model and API to be ready. The demo script automatically submits approval for action `a1`. Use only the bundled simulator and make sure the shell has the same operator and approver keys as the API.
+
+```bash
 scripts/demo.sh
 ```
 
@@ -45,11 +69,11 @@ Swagger UI: http://localhost:8080/docs (use headers `x-api-key` and `x-user`).
 | vLLM + Llama-3.1-8B | `--tool-call-parser llama3_json`, `LLM_MODEL=meta-llama/Llama-3.1-8B-Instruct` |
 | Ollama | `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL=qwen2.5:14b` or `llama3.1:8b` |
 
-## Verified vs not verified
+## Test coverage and limitations
 - Verified (pytest, 4 tests): full graph, interrupt/resume, default-deny, hallucinated-tool rejection, arg validation,
   real MCP stdio calls, FastAPI auth/roles/four-eyes, 409 on double decision, Postgres checkpoints,
   hash-chain verification + tamper detection, DB immutability trigger.
-- NOT verified: behaviour with real Qwen/Llama output (no GPU in my sandbox), `docker-compose.yml`.
+- NOT verified: behaviour with real Qwen/Llama output (requires a model runtime), `docker-compose.yml`.
   Small models can still pick wrong tools or write weak reports. `structured()` retries invalid JSON, and policy
   stops bad actions, but you should run your own eval set before trusting it.
 

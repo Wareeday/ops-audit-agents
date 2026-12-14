@@ -1,0 +1,25 @@
+name: Bug report
+description: Report unexpected behavior with a reproducible example.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Search existing issues first. Remove secrets and customer data. For sensitive reports, see [SECURITY.md](https://github.com/Wareeday/ops-audit-agents/blob/main/SECURITY.md)."
+  - type: textarea
+    id: field0
+    attributes:
+      label: "What happened and what did you expect?"
+    validations:
+      required: true
+  - type: textarea
+    id: field1
+    attributes:
+      label: "Steps to reproduce with synthetic data"
+    validations:
+      required: true
+  - type: textarea
+    id: field2
+    attributes:
+      label: "Commit, Python version, OS and model backend"
+    validations:
+      required: false
