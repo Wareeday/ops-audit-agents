@@ -57,6 +57,28 @@ The fixtures in `scripts/evaluate.py` use scripted model replies, local tool
 stubs and in-memory checkpoints and audit logs. This tests graph routing and policy,
 not model quality. No model server, MCP process or database is needed.
 
+### Check a Compose profile offline
+
+The example environment uses localhost for a host-side API. Inside the API container, localhost points back to the API itself. Choosing a profile selects a model service but does **not** change the API endpoint or model name.
+
+Run these checks from the repository root in Bash. Each subshell sets both values temporarily. Expect `api`, `postgres` and just the selected model service, in any order.
+
+```bash
+docker compose version
+(
+  export LLM_BASE_URL=http://vllm:8000/v1 LLM_MODEL=Qwen/Qwen2.5-14B-Instruct-AWQ
+  docker compose --profile vllm config --quiet &&
+    docker compose --profile vllm config --services
+)
+(
+  export LLM_BASE_URL=http://ollama:11434/v1 LLM_MODEL=qwen2.5:14b
+  docker compose --profile ollama config --quiet &&
+    docker compose --profile ollama config --services
+)
+```
+
+Both configurations resolved with Docker Compose v5.4.0. The vLLM service requests one NVIDIA GPU and exposes port 8000. Ollama uses port 11434 and needs the model pull below. These checks do not download models, start containers or test inference. Keep full `config` output private because it can include credentials.
+
 ### Local demo
 
 Use an isolated machine with Docker Compose and simulated data. Copy the example once, adjust settings as needed (see [Environment variables](#environment-variables)), and pick one profile. For vLLM use an NVIDIA GPU and set `LLM_BASE_URL=http://vllm:8000/v1` in `.env`.
@@ -149,7 +171,8 @@ All runtime settings are loaded from the environment or `.env` via `app/config.p
 - Verified (pytest): full graph, interrupt/resume, default-deny, hallucinated-tool rejection, arg validation,
   real MCP stdio calls, FastAPI auth/roles/four-eyes, 409 on double decision, Postgres checkpoints,
   hash-chain verification + tamper detection, DB immutability trigger.
-- NOT verified: behaviour with real Qwen/Llama output (requires a model runtime), `docker-compose.yml`.
+- Verified Compose configuration for both profiles using the [offline checks](#check-a-compose-profile-offline).
+- NOT verified: stack startup or behaviour with real Qwen/Llama output (requires a model runtime).
   Small models can still pick wrong tools or write weak reports. `structured()` retries invalid JSON, and policy
   stops bad actions, but you should run your own eval set before trusting it.
 

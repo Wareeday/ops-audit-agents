@@ -1,4 +1,4 @@
-# NOTE: written for you but not executed in my sandbox (no Docker/GPU there).
+# Set LLM_BASE_URL and LLM_MODEL for the chosen profile first (see README).
 # Start:  docker compose --profile vllm up -d      (NVIDIA GPU)
 #    or:  docker compose --profile ollama up -d    (CPU/GPU; then: docker compose exec ollama ollama pull qwen2.5:14b)
 services:
