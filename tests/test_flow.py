@@ -14,7 +14,7 @@ os.environ.setdefault("MCP_SERVER_PATH", str(Path(__file__).parent.parent / "mcp
 
 from app.audit_log import MemoryAuditStore, verify_entries  # noqa: E402
 from app.graph import build_graph  # noqa: E402
-from app.mcp_client import load_mcp_tools  # noqa: E402
+from app.mcp_client import load_mcp_tools, tool_text  # noqa: E402
 
 
 class ScriptedLLM:
@@ -232,3 +232,54 @@ async def test_structured_output_exhausts_retry_budget():
     with pytest.raises(RuntimeError, match="LLM failed to produce valid Triage"):
         await structured(llm, Triage, "triage system", "payments is slow", retries=2)
     assert llm.calls == 3
+
+
+async def test_duplicate_operation_id_executes_once_and_runs_stay_independent():
+    """Replaying the same operation_id returns the recorded outcome with a single side effect."""
+    tools = await load_mcp_tools()
+    first = json.loads(
+        tool_text(await tools["create_ticket"].ainvoke({
+            "title": "Payments OOM",
+            "body": "Heap at 93%",
+            "severity": "high",
+            "operation_id": "run-1:a1",
+        }))
+    )
+    replay = json.loads(
+        tool_text(await tools["create_ticket"].ainvoke({
+            "title": "Payments OOM",
+            "body": "Heap at 93%",
+            "severity": "high",
+            "operation_id": "run-1:a1",
+        }))
+    )
+    other_run = json.loads(
+        tool_text(await tools["create_ticket"].ainvoke({
+            "title": "Payments OOM",
+            "body": "Heap at 93%",
+            "severity": "high",
+            "operation_id": "run-2:a1",
+        }))
+    )
+
+    assert replay == first
+    assert other_run["id"] != first["id"]
+    state = json.loads(Path(os.environ["SIM_STATE_FILE"]).read_text())
+    assert len(state["tickets"]) == 2
+    assert set(state["operations"]) == {"run-1:a1", "run-2:a1"}
+
+
+async def test_execute_records_stable_operation_id_in_audit_trail():
+    replies = [
+        J({"kind": "incident", "focus": "payments"}),
+        AIMessage(content="no tools needed"),
+        J({"findings": "f", "actions": [{"tool": "restart_service", "args": {"service": "worker"}, "rationale": "r"}]}),
+        AIMessage(content="report"),
+    ]
+    graph, audit = await _graph(replies)
+    cfg = {"configurable": {"thread_id": "t6"}}
+    await graph.ainvoke({"run_id": "t6", "task": "restart worker"}, cfg)
+    await graph.ainvoke(Command(resume={"approved": ["a1"], "rejected": [], "reviewer": "alice"}), cfg)
+    trail = await audit.list("t6")
+    executed = next(r for r in trail if r["event"] == "action_executed")
+    assert executed["payload"]["operation_id"] == "t6:a1"

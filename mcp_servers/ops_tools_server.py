@@ -95,44 +95,67 @@ def search_runbook(query: str) -> list[str]:
     return hits or ["No runbook entry found."]
 
 
+def _recorded_operation(s: dict, operation_id: str | None) -> dict | None:
+    if not operation_id:
+        return None
+    return s.get("operations", {}).get(operation_id)
+
+
+def _record_operation(s: dict, operation_id: str | None, result: dict) -> dict:
+    if operation_id:
+        s.setdefault("operations", {})[operation_id] = result
+    _save(s)
+    return result
+
+
 # ---------------- write / destructive (gated by human approval upstream) ----------------
 @mcp.tool()
-def create_ticket(title: str, body: str, severity: str = "medium") -> dict:
+def create_ticket(
+    title: str, body: str, severity: str = "medium", operation_id: str | None = None
+) -> dict:
     """Create an incident ticket."""
     s = _load()
+    if (cached := _recorded_operation(s, operation_id)) is not None:
+        return cached
     t = {"id": f"OPS-{len(s['tickets']) + 1001}", "title": title, "body": body, "severity": severity}
     s["tickets"].append(t)
-    _save(s)
-    return t
+    return _record_operation(s, operation_id, t)
 
 
 @mcp.tool()
-def restart_service(service: str) -> dict:
+def restart_service(service: str, operation_id: str | None = None) -> dict:
     """Rolling-restart a service."""
     s = _load()
+    if (cached := _recorded_operation(s, operation_id)) is not None:
+        return cached
     v = _svc(s, service)
     v.update(status="healthy", cpu=40, mem=45, error_rate=0.3)
     s["logs"].setdefault(service, []).append("INFO  rolling restart complete, service healthy")
-    _save(s)
-    return {"service": service, "result": "restarted", "status": v["status"]}
+    result = {"service": service, "result": "restarted", "status": v["status"]}
+    return _record_operation(s, operation_id, result)
 
 
 @mcp.tool()
-def scale_service(service: str, replicas: int) -> dict:
+def scale_service(service: str, replicas: int, operation_id: str | None = None) -> dict:
     """Set the replica count of a service."""
     s = _load()
+    if (cached := _recorded_operation(s, operation_id)) is not None:
+        return cached
     v = _svc(s, service)
     v["replicas"] = replicas
-    _save(s)
-    return {"service": service, "replicas": replicas}
+    result = {"service": service, "replicas": replicas}
+    return _record_operation(s, operation_id, result)
 
 
 @mcp.tool()
-def purge_old_logs(service: str, older_than_days: int) -> dict:
+def purge_old_logs(service: str, older_than_days: int, operation_id: str | None = None) -> dict:
     """Delete archived logs older than N days (irreversible)."""
     s = _load()
+    if (cached := _recorded_operation(s, operation_id)) is not None:
+        return cached
     _svc(s, service)
-    return {"service": service, "purged_older_than_days": older_than_days, "result": "ok"}
+    result = {"service": service, "purged_older_than_days": older_than_days, "result": "ok"}
+    return _record_operation(s, operation_id, result)
 
 
 if __name__ == "__main__":
