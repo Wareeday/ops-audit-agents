@@ -9,8 +9,7 @@ import psycopg
 import pytest
 from langchain_core.messages import AIMessage
 
-os.environ["SIM_STATE_FILE"] = "/tmp/ops_sim_state_api.json"
-os.environ["MCP_SERVER_PATH"] = str(Path(__file__).parent.parent / "mcp_servers" / "ops_tools_server.py")
+os.environ.setdefault("MCP_SERVER_PATH", str(Path(__file__).parent.parent / "mcp_servers" / "ops_tools_server.py"))
 
 from app.config import get_settings  # noqa: E402
 from tests.test_flow import PLAN, ScriptedLLM, J  # noqa: E402
@@ -32,8 +31,10 @@ OP = {"x-api-key": "dev-operator-key", "x-user": "olivia"}
 AP = {"x-api-key": "dev-approver-key", "x-user": "alice"}
 
 
-async def test_api_end_to_end(monkeypatch):
-    Path(os.environ["SIM_STATE_FILE"]).unlink(missing_ok=True)
+async def test_api_end_to_end(tmp_path, monkeypatch):
+    state_file = tmp_path / "ops_sim_state_api.json"
+    monkeypatch.setenv("SIM_STATE_FILE", str(state_file))
+    state_file.unlink(missing_ok=True)
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("DROP TABLE IF EXISTS audit_log, runs CASCADE")
 
