@@ -101,6 +101,8 @@ Wait for the model and API to be ready. The demo script automatically submits ap
 scripts/demo.sh
 ```
 
+If something goes wrong on the first run (API unavailable, missing Ollama model, or a port already in use), see the [first demo troubleshooting guide](docs/troubleshooting.md).
+
 Swagger UI: http://localhost:8080/docs (use headers `x-api-key` and `x-user`).
 
 ### API examples
