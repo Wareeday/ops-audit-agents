@@ -123,7 +123,7 @@ Response (`202 Accepted`):
 
 Once resumed, `GET /runs/<run_id>` shows action `a1` with `"status": "rejected"` and no write tool is executed.
 
-**Verify the audit hash chain** (allowed for `operator` or `approver` via `X-API-Key`):
+**Verify the audit hash chain** (allowed for `operator` or `approver` via `X-API-Key`; see [docs/audit-trail.md](docs/audit-trail.md) for redacted examples of both audit endpoints and what verification covers):
 
 ```bash
 curl -s http://localhost:8080/audit/verify \
