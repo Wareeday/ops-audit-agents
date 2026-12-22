@@ -1,5 +1,5 @@
 """Integration test: FastAPI + real PostgreSQL (runs, audit_log, LangGraph checkpoints)
-+ real MCP server. LLM is scripted. Skipped automatically if Postgres is unreachable."""
++ real MCP server. LLM is scripted. Skipped unless TEST_DATABASE_URL is set."""
 import json
 import os
 from pathlib import Path
@@ -11,31 +11,41 @@ from langchain_core.messages import AIMessage
 
 os.environ.setdefault("MCP_SERVER_PATH", str(Path(__file__).parent.parent / "mcp_servers" / "ops_tools_server.py"))
 
-from app.config import get_settings  # noqa: E402
 from tests.test_flow import PLAN, ScriptedLLM, J  # noqa: E402
 
-DSN = get_settings().database_url
+
+def _test_dsn() -> str:
+    return os.getenv("TEST_DATABASE_URL", "").strip()
 
 
-def _pg_up() -> bool:
+def _skip_reason() -> str | None:
+    dsn = _test_dsn()
+    if not dsn:
+        return "TEST_DATABASE_URL is not set (refusing to use application DATABASE_URL)"
     try:
-        psycopg.connect(DSN, connect_timeout=2).close()
-        return True
+        psycopg.connect(dsn, connect_timeout=2).close()
+        return None
     except Exception:
-        return False
+        return "TEST_DATABASE_URL is not reachable"
 
 
-pytestmark = pytest.mark.skipif(not _pg_up(), reason="PostgreSQL not reachable")
+_REASON = _skip_reason()
+pytestmark = pytest.mark.skipif(_REASON is not None, reason=_REASON or "")
 
 OP = {"x-api-key": "dev-operator-key", "x-user": "olivia"}
 AP = {"x-api-key": "dev-approver-key", "x-user": "alice"}
 
 
 async def test_api_end_to_end(tmp_path, monkeypatch):
+    dsn = _test_dsn()
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    from app.config import get_settings
+
+    get_settings.cache_clear()
     state_file = tmp_path / "ops_sim_state_api.json"
     monkeypatch.setenv("SIM_STATE_FILE", str(state_file))
     state_file.unlink(missing_ok=True)
-    with psycopg.connect(DSN, autocommit=True) as c:
+    with psycopg.connect(dsn, autocommit=True) as c:
         c.execute("DROP TABLE IF EXISTS audit_log, runs CASCADE")
 
     import app.main as m
@@ -85,7 +95,7 @@ async def test_api_end_to_end(tmp_path, monkeypatch):
             assert (await http.get("/audit/verify", headers=OP)).json()["valid"] is True
 
     # DB-level immutability
-    with psycopg.connect(DSN, autocommit=True) as c:
+    with psycopg.connect(dsn, autocommit=True) as c:
         with pytest.raises(psycopg.errors.RaiseException):
             c.execute("UPDATE audit_log SET actor='mallory'")
         with pytest.raises(psycopg.errors.RaiseException):
