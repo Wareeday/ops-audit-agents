@@ -10,8 +10,7 @@ from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-os.environ["SIM_STATE_FILE"] = "/tmp/ops_sim_state_test.json"
-os.environ["MCP_SERVER_PATH"] = str(Path(__file__).parent.parent / "mcp_servers" / "ops_tools_server.py")
+os.environ.setdefault("MCP_SERVER_PATH", str(Path(__file__).parent.parent / "mcp_servers" / "ops_tools_server.py"))
 
 from app.audit_log import MemoryAuditStore, verify_entries  # noqa: E402
 from app.graph import build_graph  # noqa: E402
@@ -34,8 +33,11 @@ def J(o):
 
 
 @pytest.fixture(autouse=True)
-def fresh_state():
-    Path(os.environ["SIM_STATE_FILE"]).unlink(missing_ok=True)
+def fresh_state(tmp_path, monkeypatch):
+    state_file = tmp_path / "ops_sim_state.json"
+    monkeypatch.setenv("SIM_STATE_FILE", str(state_file))
+    state_file.unlink(missing_ok=True)
+    return state_file
 
 
 async def _graph(replies):
