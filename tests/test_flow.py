@@ -182,3 +182,51 @@ async def test_approving_unknown_action_id_executes_nothing():
     assert snap.next == ()
     assert snap.values["actions"][0]["status"] == "rejected"
     assert not any(r["event"] == "action_executed" for r in await audit.list("t5"))
+
+
+async def test_structured_output_retries_invalid_then_valid():
+    """Scripted model returns invalid JSON, schema error, then valid payload within retry budget."""
+    from app.graph import Triage
+    from app.llm import structured
+
+    class CountingScriptedLLM:
+        def __init__(self, replies):
+            self.replies = list(replies)
+            self.calls = 0
+            self.seen_messages = []
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            self.seen_messages.append(list(messages))
+            return self.replies.pop(0)
+
+    llm = CountingScriptedLLM([
+        AIMessage(content="not json yet"),
+        J({"kind": "invalid_kind", "focus": "payments"}),
+        J({"kind": "incident", "focus": "payments latency spike"}),
+    ])
+    result = await structured(llm, Triage, "triage system", "payments is slow", retries=2)
+    assert llm.calls == 3
+    assert result.kind == "incident"
+    assert result.focus == "payments latency spike"
+    assert "That was invalid" in str(llm.seen_messages[1][-1].content)
+    assert "That was invalid" in str(llm.seen_messages[2][-1].content)
+
+
+async def test_structured_output_exhausts_retry_budget():
+    """Scripted model always returns invalid output -> raises RuntimeError after retries + 1 calls."""
+    from app.graph import Triage
+    from app.llm import structured
+
+    class CountingScriptedLLM:
+        def __init__(self):
+            self.calls = 0
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            return J({"kind": "wrong", "focus": 123})
+
+    llm = CountingScriptedLLM()
+    with pytest.raises(RuntimeError, match="LLM failed to produce valid Triage"):
+        await structured(llm, Triage, "triage system", "payments is slow", retries=2)
+    assert llm.calls == 3
