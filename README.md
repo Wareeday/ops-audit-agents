@@ -20,6 +20,8 @@ POST /runs ─► triage ─► investigate ─► risk_gate ─┬─► approv
 every step ─► audit_log (append-only, SHA-256 hash chain)
 ```
 
+See [run lifecycle](docs/run-lifecycle.md) for run statuses, transitions and decision errors.
+
 | Piece | What it does |
 |---|---|
 | `app/graph.py` | LangGraph workflow; 3 LLM agents (triage, investigator, auditor) + 2 deterministic nodes |
