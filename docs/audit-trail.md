@@ -12,6 +12,11 @@ and `x-user`.
 
 Returns the ordered list of audit entries for one run (`ORDER BY id`).
 
+Add `?actor=<name>` to see only the entries recorded for one actor, for example
+`/runs/000000000000/audit?actor=alice`. The match is exact. A filtered list skips
+rows, so its `prev_hash` values do not form a chain; use `GET /audit/verify`,
+which always checks every row.
+
 ```bash
 curl -s http://localhost:8080/runs/000000000000/audit \
   -H "x-api-key: ${OPERATOR_API_KEY:-dev-operator-key}" \
