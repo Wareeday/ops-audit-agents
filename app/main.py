@@ -106,6 +106,12 @@ async def decide(run_id: str, body: Decision, bg: BackgroundTasks, who=Depends(r
         raise HTTPException(404, "run not found")
     if run["created_by"] == who["user"]:
         raise HTTPException(403, "four-eyes rule: you cannot approve a run you created")
+    if run["status"] == "awaiting_approval" and not body.comment.strip():
+        snap = await app.state.graph.aget_state({"configurable": {"thread_id": run_id}})
+        refused = [a["id"] for a in snap.values.get("actions", []) if a["status"] == "pending_approval"
+                   and (a["id"] not in body.approved or a["id"] in body.rejected)]
+        if refused:
+            raise HTTPException(422, f"a comment is required to reject actions: {', '.join(refused)}")
     if not await db.claim_for_resume(app.state.pool, run_id):
         raise HTTPException(409, f"run is '{run['status']}', not awaiting approval")
     bg.add_task(_drive, app, run_id, Command(resume={**body.model_dump(), "reviewer": who["user"]}))
