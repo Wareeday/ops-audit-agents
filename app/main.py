@@ -30,6 +30,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Ops & Audit Multi-Agent System", lifespan=lifespan)
 
 
+@app.get("/health")
+async def health():
+    """Liveness only: the API process answers. Does not check Postgres, the model server or MCP."""
+    return {"status": "ok"}
+
+
 # ---------- auth: API key -> role, X-User -> identity (swap for OIDC/JWT in production) ----------
 def require(*roles: str):
     def dep(x_api_key: str = Header(...), x_user: str = Header(...)) -> dict:
