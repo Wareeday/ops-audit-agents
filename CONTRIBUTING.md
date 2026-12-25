@@ -29,8 +29,8 @@ These tests use a scripted model and a local MCP process. Leave MCP_SERVER_URL e
     docker exec "$db" pg_isready -h 127.0.0.1 -U ops -d ops_test && break
     sleep 1
   done
-  export DATABASE_URL=postgresql://ops:test_only@127.0.0.1:55432/ops_test
-  python -c "import os, psycopg; psycopg.connect(os.environ['DATABASE_URL']).close()"
+  export TEST_DATABASE_URL=postgresql://ops:test_only@127.0.0.1:55432/ops_test
+  python -c "import os, psycopg; psycopg.connect(os.environ['TEST_DATABASE_URL']).close()"
   python -m pytest -q -rs
 )
 ```
