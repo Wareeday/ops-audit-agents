@@ -109,6 +109,18 @@ Swagger UI: http://localhost:8080/docs (use headers `x-api-key` and `x-user`).
 
 ### API examples
 
+**Check that the API is up** (no headers needed). This only shows that the API process answers; it does not check PostgreSQL, the model server or MCP:
+
+```bash
+curl -s http://localhost:8080/health
+```
+
+Response (`200 OK`):
+
+```json
+{"status": "ok"}
+```
+
 **Reject a pending action** (requires the `approver` role via `X-API-Key`, and a different `X-User` than the operator who created the run due to the four-eyes rule):
 
 ```bash
