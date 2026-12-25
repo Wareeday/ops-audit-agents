@@ -119,8 +119,8 @@ async def decide(run_id: str, body: Decision, bg: BackgroundTasks, who=Depends(r
 
 
 @app.get("/runs/{run_id}/audit")
-async def run_audit(run_id: str, who=Depends(require("operator", "approver"))):
-    return await app.state.audit.list(run_id)
+async def run_audit(run_id: str, actor: str | None = None, who=Depends(require("operator", "approver"))):
+    return await app.state.audit.list(run_id, actor)
 
 
 @app.get("/audit/verify")
