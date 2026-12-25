@@ -160,13 +160,15 @@ def build_graph(llm, tools: dict, audit, checkpointer):
         out = []
         for a in state["actions"]:
             if a["status"] == "approved":
+                operation_id = a.get("operation_id") or f"{state['run_id']}:{a['id']}"
+                invoke_args = {**a["args"], "operation_id": operation_id}
                 try:
-                    res = tool_text(await tools[a["tool"]].ainvoke(a["args"]))
-                    a = {**a, "status": "executed", "result": res[:800]}
+                    res = tool_text(await tools[a["tool"]].ainvoke(invoke_args))
+                    a = {**a, "operation_id": operation_id, "status": "executed", "result": res[:800]}
                 except Exception as e:
-                    a = {**a, "status": "failed", "result": f"ERROR: {e}"}
+                    a = {**a, "operation_id": operation_id, "status": "failed", "result": f"ERROR: {e}"}
                 await audit.append(state["run_id"], "action_executed", "executor",
-                                   {"id": a["id"], "tool": a["tool"], "args": a["args"],
+                                   {"id": a["id"], "operation_id": operation_id, "tool": a["tool"], "args": a["args"],
                                     "status": a["status"], "result": a["result"],
                                     "approved_by": a.get("decided_by")})
             out.append(a)

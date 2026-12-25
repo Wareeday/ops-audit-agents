@@ -20,6 +20,8 @@ POST /runs ─► triage ─► investigate ─► risk_gate ─┬─► approv
 every step ─► audit_log (append-only, SHA-256 hash chain)
 ```
 
+See [run lifecycle](docs/run-lifecycle.md) for run statuses, transitions and decision errors.
+
 | Piece | What it does |
 |---|---|
 | `app/graph.py` | LangGraph workflow; 3 LLM agents (triage, investigator, auditor) + 2 deterministic nodes |
@@ -107,6 +109,18 @@ Swagger UI: http://localhost:8080/docs (use headers `x-api-key` and `x-user`).
 
 ### API examples
 
+**Check that the API is up** (no headers needed). This only shows that the API process answers; it does not check PostgreSQL, the model server or MCP:
+
+```bash
+curl -s http://localhost:8080/health
+```
+
+Response (`200 OK`):
+
+```json
+{"status": "ok"}
+```
+
 **Reject a pending action** (requires the `approver` role via `X-API-Key`, and a different `X-User` than the operator who created the run due to the four-eyes rule). A `comment` is required whenever a waiting action is rejected, either listed in `rejected` or left out of `approved`; without it the API returns `422` and the run keeps waiting:
 
 ```bash
@@ -154,7 +168,7 @@ Response if a row has been tampered with:
 
 ### Environment variables
 
-All runtime settings are loaded from the environment or `.env` via `app/config.py` (`Settings`):
+All runtime settings are loaded from the environment or `.env` via `app/config.py` (`Settings`): See the [configuration reference](docs/configuration.md) for host and Compose values and which component reads each one.
 
 | Variable | Default | Purpose |
 |---|---|---|

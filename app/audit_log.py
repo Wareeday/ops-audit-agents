@@ -49,8 +49,9 @@ class MemoryAuditStore:
             self.rows.append(row)
             return row
 
-    async def list(self, run_id: str | None = None) -> list[dict]:
-        return [r for r in self.rows if run_id is None or r["run_id"] == run_id]
+    async def list(self, run_id: str | None = None, actor: str | None = None) -> list[dict]:
+        return [r for r in self.rows
+                if (run_id is None or r["run_id"] == run_id) and (actor is None or r["actor"] == actor)]
 
     async def verify(self) -> dict:
         return verify_entries(self.rows)
@@ -79,13 +80,19 @@ class PgAuditStore:
                 )
         return dict(ts=ts, run_id=run_id, event=event, actor=actor, payload=payload, hash=h)
 
-    async def list(self, run_id: str | None = None) -> list[dict]:
+    async def list(self, run_id: str | None = None, actor: str | None = None) -> list[dict]:
         from psycopg.rows import dict_row
 
         q = "SELECT id, ts, run_id, event, actor, payload, prev_hash, hash FROM audit_log"
-        args: tuple = ()
+        where, args = [], []
         if run_id:
-            q, args = q + " WHERE run_id = %s", (run_id,)
+            where.append("run_id = %s")
+            args.append(run_id)
+        if actor is not None:
+            where.append("actor = %s")
+            args.append(actor)
+        if where:
+            q += " WHERE " + " AND ".join(where)
         async with self.pool.connection() as conn:
             cur = conn.cursor(row_factory=dict_row)
             await cur.execute(q + " ORDER BY id", args)
