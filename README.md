@@ -121,7 +121,7 @@ Response (`200 OK`):
 {"status": "ok"}
 ```
 
-**Reject a pending action** (requires the `approver` role via `X-API-Key`, and a different `X-User` than the operator who created the run due to the four-eyes rule):
+**Reject a pending action** (requires the `approver` role via `X-API-Key`, and a different `X-User` than the operator who created the run due to the four-eyes rule). A `comment` is required whenever a waiting action is rejected, either listed in `rejected` or left out of `approved`; without it the API returns `422` and the run keeps waiting:
 
 ```bash
 curl -s -X POST http://localhost:8080/runs/<run_id>/decision \
