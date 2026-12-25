@@ -154,7 +154,7 @@ Response if a row has been tampered with:
 
 ### Environment variables
 
-All runtime settings are loaded from the environment or `.env` via `app/config.py` (`Settings`):
+All runtime settings are loaded from the environment or `.env` via `app/config.py` (`Settings`): See the [configuration reference](docs/configuration.md) for host and Compose values and which component reads each one.
 
 | Variable | Default | Purpose |
 |---|---|---|
