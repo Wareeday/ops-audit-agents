@@ -35,7 +35,7 @@ Every run goes through triage, investigation and the risk gate, and ends with th
 
 ## Decisions
 
-`POST /runs/{run_id}/decision` takes `approved` and `rejected` action ids and an optional `comment`. A waiting action is approved only if its id is in `approved` and not in `rejected`. Every other waiting action is rejected. Rejecting everything does not fail the run; it continues to `completed`.
+`POST /runs/{run_id}/decision` takes `approved` and `rejected` action ids and a `comment`. A waiting action is approved only if its id is in `approved` and not in `rejected`. Every other waiting action is rejected, and the comment is then required: without it the API returns `422` and the run keeps waiting. Rejecting everything does not fail the run; it continues to `completed`.
 
 The request is refused, and the run does not change, in these cases:
 
